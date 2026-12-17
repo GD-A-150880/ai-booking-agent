@@ -2,6 +2,10 @@
 
 An AI assistant that books appointments by itself. It chats with customers, checks real availability, books, finds and cancels appointments, using **OpenAI tool calling** to decide which action to take. Built for a demo cleaning company, "SparkleClean Services" in Austin, Texas.
 
+**Live demo:** https://ai-booking-agent-production-fae69dcc.up.railway.app
+
+**Demo video:** [Loom](https://www.loom.com/share/1aa1e4b51c044b398d0cf9e493f81e76) · [YouTube](https://youtu.be/iUBtTU5F6sQ)
+
 ## Features
 
 - Natural conversation: "Anything free tomorrow for a deep clean?" → it checks the calendar and offers times
