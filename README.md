@@ -29,6 +29,7 @@ Each calendar works on its own: a GoHighLevel setup needs only OpenAI and GHL ke
 | Version | What it shows | Watch |
 |---|---|---|
 | v1 | The agent, tool calling and the built-in calendar | [Loom](https://www.loom.com/share/1aa1e4b51c044b398d0cf9e493f81e76) · [YouTube](https://youtu.be/iUBtTU5F6sQ) |
+| v2 | GoHighLevel: booking, contact creation and rescheduling in real time, plus setup with `business.json` | [Loom](https://www.loom.com/share/03afca4e6a5647df9ea3df4d7c7f0fe5) · [YouTube](https://youtu.be/bbg_HPSWsSQ) |
 
 ## How the GoHighLevel integration works
 
