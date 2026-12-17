@@ -61,17 +61,18 @@ def _find_service(service_name):
     return rows[0] if rows else None
 
 
-def _busy_times(day):
+def _busy_times(day, exclude_id=None):
     day_start = datetime(day.year, day.month, day.day, tzinfo=TIMEZONE)
     day_end = day_start + timedelta(days=1)
     if CALENDAR_PROVIDER == "ghl":
-        return ghl.busy_times(day_start, day_end)
-    rows = (db().table("appointments").select("start_time,end_time")
+        return ghl.busy_times(day_start, day_end, exclude_id)
+    rows = (db().table("appointments").select("id,start_time,end_time")
             .eq("status", "booked")
             .lt("start_time", day_end.isoformat())
             .gt("end_time", day_start.isoformat())
             .execute().data)
-    return [(datetime.fromisoformat(r["start_time"]), datetime.fromisoformat(r["end_time"])) for r in rows]
+    return [(datetime.fromisoformat(r["start_time"]), datetime.fromisoformat(r["end_time"]))
+            for r in rows if str(r["id"]) != str(exclude_id)]
 
 
 def _parse_day(date_str):
@@ -89,8 +90,9 @@ def list_services():
     return {"services": rows}
 
 
-def check_available_slots(date, service_name):
-    """Free start times on a date (YYYY-MM-DD) for a service."""
+def check_available_slots(date, service_name, exclude_id=None):
+    """Free start times on a date (YYYY-MM-DD) for a service.
+    exclude_id: an appointment being rescheduled, so its own time counts as free."""
     day = _parse_day(date)
     if not day:
         return {"error": "Date must be in YYYY-MM-DD format."}
@@ -99,7 +101,8 @@ def check_available_slots(date, service_name):
         return {"error": f"Unknown service '{service_name}'. Use list_services to see options."}
     if day.weekday() not in OPEN_DAYS:
         return {"date": date, "available": [], "note": "We are closed on Sundays."}
-    slots = compute_free_slots(day, service["duration_minutes"], _busy_times(day), datetime.now(TIMEZONE))
+    slots = compute_free_slots(day, service["duration_minutes"], _busy_times(day, exclude_id),
+                               datetime.now(TIMEZONE))
     return {"date": date, "service": service["name"], "available": slots}
 
 
@@ -160,3 +163,32 @@ def cancel_appointment(appointment_id, phone):
     if not rows:
         return {"error": "No active booking found with that ID and phone number."}
     return {"cancelled": True, "appointment_id": appointment_id}
+
+
+def reschedule_appointment(appointment_id, phone, date, time):
+    """Move an existing booking to a new date (YYYY-MM-DD) and time (HH:MM).
+    The phone must match, and the new time must be free before anything changes."""
+    appointment_id = str(appointment_id)
+    current = next((b for b in find_bookings(phone)["bookings"] if str(b["appointment_id"]) == appointment_id), None)
+    if not current:
+        return {"error": "No active booking found with that ID and phone number."}
+    service = _find_service(current["service"])
+    if not service:
+        return {"error": f"Could not find the service '{current['service']}' for this booking."}
+    available = check_available_slots(date, service["name"], exclude_id=appointment_id)
+    if "error" in available:
+        return available
+    if time not in available["available"]:
+        return {"error": f"{time} on {date} is not available.", "available": available["available"]}
+    day = _parse_day(date)
+    hour, minute = map(int, time.split(":"))
+    start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TIMEZONE)
+    end = start + timedelta(minutes=service["duration_minutes"])
+    if CALENDAR_PROVIDER == "ghl":
+        ghl.move(appointment_id, start, end)
+    else:
+        db().table("appointments").update({"start_time": start.isoformat(), "end_time": end.isoformat()}) \
+            .eq("id", appointment_id).eq("phone", phone.strip()).eq("status", "booked").execute()
+    return {"rescheduled": True, "appointment_id": appointment_id, "service": service["name"],
+            "old_date": current["date"], "old_time": current["time"],
+            "date": date, "time": time, "price": service["price"]}

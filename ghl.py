@@ -46,7 +46,7 @@ def _is_active(event):
     return status not in ("cancelled", "invalid", "noshow")
 
 
-def busy_times(start, end):
+def busy_times(start, end, exclude_id=None):
     """Appointments and blocked time on the GHL calendar between two datetimes."""
     params = {"locationId": _location(), "calendarId": _calendar(), "startTime": _ms(start), "endTime": _ms(end)}
     events = _request("GET", "/calendars/events", CAL_VERSION, params=params).get("events", [])
@@ -54,7 +54,8 @@ def busy_times(start, end):
         events += _request("GET", "/calendars/blocked-slots", CAL_VERSION, params=params).get("events", [])
     except RuntimeError as err:
         print("Could not read blocked slots:", err)  # appointments still protect against double booking
-    return [(_parse(e["startTime"]), _parse(e["endTime"])) for e in events if _is_active(e)]
+    return [(_parse(e["startTime"]), _parse(e["endTime"])) for e in events
+            if _is_active(e) and (exclude_id is None or e.get("id") != exclude_id)]
 
 
 def _contact_by_phone(phone):
@@ -108,3 +109,10 @@ def cancel(appointment_id, phone, tz):
     _request("PUT", f"/calendars/events/appointments/{appointment_id}", CAL_VERSION,
              json={"appointmentStatus": "cancelled"})
     return True
+
+
+def move(appointment_id, start, end):
+    """Move an appointment to a new time. It stays the same GHL appointment, so reschedule workflows fire."""
+    _request("PUT", f"/calendars/events/appointments/{appointment_id}", CAL_VERSION, json={
+        "startTime": start.isoformat(), "endTime": end.isoformat(), "ignoreFreeSlotValidation": True,
+    })
