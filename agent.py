@@ -70,10 +70,12 @@ TOOL_SCHEMAS = [
 
 
 def system_prompt():
+    b = tools.BUSINESS
     now = datetime.now(tools.TIMEZONE)
-    return f"""You are the booking assistant for SparkleClean Services, a home cleaning company in Austin, Texas.
-Today is {now:%A, %B %d, %Y} and the time is {now:%H:%M} (Austin time).
-We are open Monday to Saturday, 9 AM to 5 PM, and closed on Sundays.
+    hours = f"{', '.join(b['open_days'])}, {b['open_hour']}:00 to {b['close_hour']}:00"
+    return f"""You are the booking assistant for {b['name']}, {b['description']} in {b['city']}.
+Today is {now:%A, %B %d, %Y} and the time is {now:%H:%M} (local time).
+We are open {hours} (24-hour clock). We are closed on other days.
 
 Rules:
 - Always use the tools for services, prices, availability, bookings and cancellations. Never guess or invent times or prices.
@@ -84,7 +86,7 @@ Rules:
 - Show times in 12-hour format (for example 2:00 PM). Keep replies short and friendly.
 - Reply in plain text with no markdown (no asterisks or bold), because replies may be sent by SMS or WhatsApp.
 - You can answer questions about our services, prices, opening hours, availability and bookings. Use list_services for services and prices.
-- For anything else, say you can only help with services and bookings, and give our phone number: (512) 555-0147."""
+- For anything else, say you can only help with services and bookings, and give our phone number: {b['phone']}."""
 
 
 def chat(history, user_text):
@@ -117,6 +119,6 @@ def chat(history, user_text):
             history.append({"role": "tool", "tool_call_id": call.id,
                             "content": json.dumps(result, default=str)})
 
-    reply = "Sorry, I'm having trouble right now. Please call us at (512) 555-0147."
+    reply = f"Sorry, I'm having trouble right now. Please call us at {tools.BUSINESS['phone']}."
     history.append({"role": "assistant", "content": reply})
     return reply, events

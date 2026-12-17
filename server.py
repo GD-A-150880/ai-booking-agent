@@ -6,8 +6,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from agent import chat
+from tools import BUSINESS
 
-app = FastAPI(title="SparkleClean AI Booking Agent")
+app = FastAPI(title=f"{BUSINESS['name']} AI Booking Agent")
 
 # Conversation memory per session (web visitor ID, or phone number for SMS/WhatsApp).
 # ponytail: kept in memory, so it resets when the server restarts; move to Redis if that matters.
@@ -32,6 +33,12 @@ def handle(body: Message):
 @app.get("/")
 def home():
     return FileResponse("static/index.html")
+
+
+@app.get("/api/business")
+def business():
+    """Name and city for the chat page header."""
+    return {"name": BUSINESS["name"], "city": BUSINESS["city"]}
 
 
 @app.post("/api/chat")

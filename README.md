@@ -4,6 +4,14 @@ An AI receptionist that **books, reschedules and cancels appointments directly i
 
 **Live demo:** https://ai-booking-agent-production-fae69dcc.up.railway.app
 
+## Quick start for GoHighLevel (3 steps)
+
+1. **Edit `business.json`** with your business name, city, phone, timezone, opening hours and services (name, length in minutes, price).
+2. **Add your keys to `.env`:** your OpenAI key plus your GHL Private Integration token, location ID and calendar ID (see [Run it locally](#run-it-locally)).
+3. **Run or deploy it** locally or on Railway. Your GoHighLevel calendar now has an AI receptionist that books, reschedules and cancels, and creates the contact in GHL.
+
+No database needed. You don't need to touch the Python code.
+
 ## Supported calendars
 
 One setting, `CALENDAR_PROVIDER`, switches where appointments are booked. The agent and its tools stay the same.
@@ -13,6 +21,8 @@ One setting, `CALENDAR_PROVIDER`, switches where appointments are booked. The ag
 | **GoHighLevel** | `ghl` | ✅ Live (v2) |
 | **Google Calendar** | `google` | 🔜 Next (v3) |
 | Built-in Postgres (Supabase) | `supabase` | ✅ v1, good for quick demos |
+
+Each calendar works on its own: a GoHighLevel setup needs only OpenAI and GHL keys, with no database.
 
 ## Videos
 
@@ -93,6 +103,7 @@ flowchart LR
 
 ```
 ├── tools.py              Booking tools and business rules
+├── business.json         Business name, hours, timezone, phone and services
 ├── ghl.py                GoHighLevel calendar and contacts (v2)
 ├── agent.py              Tool-calling loop, system prompt, conversation memory
 ├── server.py             FastAPI: chat page, /api/chat, /webhook, /health
@@ -106,7 +117,7 @@ flowchart LR
 
 ## Run it locally
 
-**Requirements:** Python 3.12+, an OpenAI API key and a free Supabase project.
+**Requirements:** Python 3.12+ and an OpenAI API key, plus the keys for **one** calendar. You only set up the calendar you use.
 
 1. Clone and install:
    ```bash
@@ -116,21 +127,29 @@ flowchart LR
    venv\Scripts\activate        # Windows (macOS/Linux: source venv/bin/activate)
    pip install -r requirements.txt
    ```
-2. Create a `.env` file:
+2. Edit `business.json` with your business details, hours and services.
+3. Create a `.env` file for your calendar:
+
+   **GoHighLevel**
    ```
    OPENAI_API_KEY=your-openai-key
-   SUPABASE_URL=https://your-project-id.supabase.co
-   SUPABASE_SERVICE_KEY=your-supabase-secret-key
    WEBHOOK_SECRET=a-long-random-string
-
-   # Optional, for the GoHighLevel calendar (v2)
    CALENDAR_PROVIDER=ghl
    GHL_TOKEN=your-private-integration-token
    GHL_LOCATION_ID=your-location-id
    GHL_CALENDAR_ID=your-calendar-id
    ```
-   For GHL, set the sub-account's timezone to the business's timezone (America/Chicago in this demo).
-3. In the Supabase SQL Editor, create the tables:
+   Set the GHL sub-account's timezone to the business's timezone (America/Chicago in this demo).
+
+   **Built-in Postgres (Supabase)**
+   ```
+   OPENAI_API_KEY=your-openai-key
+   WEBHOOK_SECRET=a-long-random-string
+   CALENDAR_PROVIDER=supabase
+   SUPABASE_URL=https://your-project-id.supabase.co
+   SUPABASE_SERVICE_KEY=your-supabase-secret-key
+   ```
+   For Supabase, create the tables once in the SQL Editor:
    ```sql
    create table services (
      id bigint generated always as identity primary key,

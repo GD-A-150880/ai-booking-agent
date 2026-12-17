@@ -1,6 +1,8 @@
-"""Booking tools for SparkleClean Services. The AI agent calls these functions."""
+"""Booking tools. The AI agent calls these functions. Business details come from business.json."""
+import json
 import os
 from datetime import datetime, timedelta, date as date_type
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
@@ -10,14 +12,21 @@ import ghl
 
 load_dotenv()
 
-# Where appointments live: "supabase" (v1) or "ghl" (v2, GoHighLevel calendar)
+# Where appointments live: "ghl" (GoHighLevel calendar) or "supabase" (built-in Postgres).
+# Only the chosen calendar's keys are needed in .env.
 CALENDAR_PROVIDER = os.getenv("CALENDAR_PROVIDER", "supabase").lower()
 
-# Business rules
-TIMEZONE = ZoneInfo("America/Chicago")   # Austin, Texas
-OPEN_HOUR, CLOSE_HOUR = 9, 17            # 9am to 5pm
-OPEN_DAYS = {0, 1, 2, 3, 4, 5}           # Monday to Saturday (6 = Sunday)
+# Business details, hours and services all come from business.json
+BUSINESS = json.loads(Path(__file__).with_name("business.json").read_text(encoding="utf-8"))
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+TIMEZONE = ZoneInfo(BUSINESS["timezone"])
+OPEN_HOUR, CLOSE_HOUR = BUSINESS["open_hour"], BUSINESS["close_hour"]
+OPEN_DAYS = {DAY_NAMES.index(d[:3].title()) for d in BUSINESS["open_days"]}
+SERVICES = BUSINESS["services"]
 SLOT_STEP_MINUTES = 60                   # offer start times every hour
+
+# GHL sends some times without a timezone; they are in the sub-account's timezone
+ghl.LOCATION_TZ = ZoneInfo(os.getenv("GHL_TIMEZONE", BUSINESS["timezone"]))
 
 _db = None
 
@@ -57,8 +66,8 @@ def compute_free_slots(day, duration_minutes, busy, now):
 # ---------- Helpers ----------
 
 def _find_service(service_name):
-    rows = db().table("services").select("*").ilike("name", service_name.strip()).execute().data
-    return rows[0] if rows else None
+    wanted = service_name.strip().lower()
+    return next((svc for svc in SERVICES if svc["name"].lower() == wanted), None)
 
 
 def _busy_times(day, exclude_id=None):
@@ -86,8 +95,8 @@ def _parse_day(date_str):
 
 def list_services():
     """All services with duration and price."""
-    rows = db().table("services").select("name,duration_minutes,price").order("price").execute().data
-    return {"services": rows}
+    return {"services": [{k: svc[k] for k in ("name", "duration_minutes", "price")}
+                         for svc in sorted(SERVICES, key=lambda x: x["price"])]}
 
 
 def check_available_slots(date, service_name, exclude_id=None):
@@ -100,7 +109,7 @@ def check_available_slots(date, service_name, exclude_id=None):
     if not service:
         return {"error": f"Unknown service '{service_name}'. Use list_services to see options."}
     if day.weekday() not in OPEN_DAYS:
-        return {"date": date, "available": [], "note": "We are closed on Sundays."}
+        return {"date": date, "available": [], "note": "We are closed on that day."}
     slots = compute_free_slots(day, service["duration_minutes"], _busy_times(day, exclude_id),
                                datetime.now(TIMEZONE))
     return {"date": date, "service": service["name"], "available": slots}

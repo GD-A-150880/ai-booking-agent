@@ -1,0 +1,15 @@
+{
+  "name": "SparkleClean Services",
+  "description": "a home cleaning company",
+  "city": "Austin, Texas",
+  "phone": "(512) 555-0147",
+  "timezone": "America/Chicago",
+  "open_days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  "open_hour": 9,
+  "close_hour": 17,
+  "services": [
+    {"id": 1, "name": "Standard Clean", "duration_minutes": 120, "price": 120},
+    {"id": 2, "name": "Deep Clean", "duration_minutes": 180, "price": 295},
+    {"id": 3, "name": "Move-out Clean", "duration_minutes": 240, "price": 350}
+  ]
+}

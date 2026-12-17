@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SparkleClean | AI Booking Assistant</title>
+<title>AI Booking Assistant</title>
 <style>
   * { box-sizing: border-box; margin: 0; }
   body { font-family: "Segoe UI", Arial, sans-serif; background: #eef3f7; min-height: 100vh;
@@ -40,12 +40,12 @@
 <div class="app">
   <header>
     <div class="logo">🧽</div>
-    <div><h1>SparkleClean Services</h1><p><span class="dot"></span>AI booking assistant · Austin, TX</p></div>
+    <div><h1 id="biz-name">AI Booking Assistant</h1><p><span class="dot"></span><span id="biz-sub">AI booking assistant</span></p></div>
   </header>
   <div id="messages"></div>
   <div id="chips">
     <button>What services do you offer?</button>
-    <button>Book a deep clean tomorrow</button>
+    <button>What times are free tomorrow?</button>
     <button>Show my bookings</button>
   </div>
   <form id="form">
@@ -126,7 +126,12 @@
   });
   document.querySelectorAll('#chips button').forEach(b => b.addEventListener('click', () => ask(b.textContent)));
 
-  add('msg bot', "Hi! I'm the SparkleClean booking assistant. I can tell you about our services, find a free time and book or cancel your appointment. How can I help?");
+  fetch('/api/business').then(r => r.json()).then(b => {
+    document.getElementById('biz-name').textContent = b.name;
+    document.getElementById('biz-sub').textContent = 'AI booking assistant · ' + b.city;
+    document.title = b.name + ' | AI Booking Assistant';
+    add('msg bot', "Hi! I'm the " + b.name + " booking assistant. I can tell you about our services, find a free time, and book, move or cancel your appointment. How can I help?");
+  });
 </script>
 </body>
 </html>
