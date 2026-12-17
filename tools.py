@@ -6,7 +6,12 @@ from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 from supabase import create_client
 
+import ghl
+
 load_dotenv()
+
+# Where appointments live: "supabase" (v1) or "ghl" (v2, GoHighLevel calendar)
+CALENDAR_PROVIDER = os.getenv("CALENDAR_PROVIDER", "supabase").lower()
 
 # Business rules
 TIMEZONE = ZoneInfo("America/Chicago")   # Austin, Texas
@@ -59,6 +64,8 @@ def _find_service(service_name):
 def _busy_times(day):
     day_start = datetime(day.year, day.month, day.day, tzinfo=TIMEZONE)
     day_end = day_start + timedelta(days=1)
+    if CALENDAR_PROVIDER == "ghl":
+        return ghl.busy_times(day_start, day_end)
     rows = (db().table("appointments").select("start_time,end_time")
             .eq("status", "booked")
             .lt("start_time", day_end.isoformat())
@@ -110,6 +117,10 @@ def book_appointment(customer_name, phone, service_name, date, time):
     hour, minute = map(int, time.split(":"))
     start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TIMEZONE)
     end = start + timedelta(minutes=service["duration_minutes"])
+    if CALENDAR_PROVIDER == "ghl":
+        appointment_id = ghl.book(customer_name, phone.strip(), service["name"], start, end)
+        return {"booked": True, "appointment_id": appointment_id, "service": service["name"],
+                "date": date, "time": time, "price": service["price"]}
     row = db().table("appointments").insert({
         "customer_name": customer_name.strip(),
         "phone": phone.strip(),
@@ -123,6 +134,8 @@ def book_appointment(customer_name, phone, service_name, date, time):
 
 def find_bookings(phone):
     """Upcoming booked appointments for a phone number."""
+    if CALENDAR_PROVIDER == "ghl":
+        return {"bookings": ghl.find_bookings(phone.strip(), TIMEZONE)}
     rows = (db().table("appointments").select("id,start_time,status,services(name)")
             .eq("phone", phone.strip()).eq("status", "booked")
             .gte("start_time", datetime.now(TIMEZONE).isoformat())
@@ -137,6 +150,10 @@ def find_bookings(phone):
 
 def cancel_appointment(appointment_id, phone):
     """Cancel a booking. The phone must match the booking, so nobody can cancel someone else's."""
+    if CALENDAR_PROVIDER == "ghl":
+        if not ghl.cancel(str(appointment_id), phone.strip(), TIMEZONE):
+            return {"error": "No active booking found with that ID and phone number."}
+        return {"cancelled": True, "appointment_id": appointment_id}
     rows = (db().table("appointments").update({"status": "cancelled"})
             .eq("id", appointment_id).eq("phone", phone.strip()).eq("status", "booked")
             .execute().data)

@@ -55,7 +55,7 @@ TOOL_SCHEMAS = [
     _tool("find_bookings", "Find a customer's upcoming bookings by phone number.",
           {"phone": {"type": "string"}}, ["phone"]),
     _tool("cancel_appointment", "Cancel a booking. Needs the appointment ID and the phone number it was booked with.",
-          {"appointment_id": {"type": "integer"}, "phone": {"type": "string"}},
+          {"appointment_id": {"type": "string"}, "phone": {"type": "string"}},
           ["appointment_id", "phone"]),
 ]
 
