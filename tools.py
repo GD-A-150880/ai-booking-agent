@@ -1,0 +1,145 @@
+"""Booking tools for SparkleClean Services. The AI agent calls these functions."""
+import os
+from datetime import datetime, timedelta, date as date_type
+from zoneinfo import ZoneInfo
+
+from dotenv import load_dotenv
+from supabase import create_client
+
+load_dotenv()
+
+# Business rules
+TIMEZONE = ZoneInfo("America/Chicago")   # Austin, Texas
+OPEN_HOUR, CLOSE_HOUR = 9, 17            # 9am to 5pm
+OPEN_DAYS = {0, 1, 2, 3, 4, 5}           # Monday to Saturday (6 = Sunday)
+SLOT_STEP_MINUTES = 60                   # offer start times every hour
+
+_db = None
+
+
+def db():
+    """Connect to Supabase the first time it's needed."""
+    global _db
+    if _db is None:
+        _db = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_KEY"])
+    return _db
+
+
+# ---------- Pure logic (no database, easy to test) ----------
+
+def compute_free_slots(day, duration_minutes, busy, now):
+    """Return free start times ("HH:MM") on `day` for a job of `duration_minutes`.
+
+    busy: list of (start, end) datetimes already booked.
+    now: current time, so past slots are never offered.
+    """
+    if day.weekday() not in OPEN_DAYS:
+        return []
+    opening = datetime(day.year, day.month, day.day, OPEN_HOUR, tzinfo=TIMEZONE)
+    closing = datetime(day.year, day.month, day.day, CLOSE_HOUR, tzinfo=TIMEZONE)
+    length = timedelta(minutes=duration_minutes)
+    slots = []
+    start = opening
+    while start + length <= closing:
+        end = start + length
+        overlaps = any(start < b_end and end > b_start for b_start, b_end in busy)
+        if start > now and not overlaps:
+            slots.append(start.strftime("%H:%M"))
+        start += timedelta(minutes=SLOT_STEP_MINUTES)
+    return slots
+
+
+# ---------- Helpers ----------
+
+def _find_service(service_name):
+    rows = db().table("services").select("*").ilike("name", service_name.strip()).execute().data
+    return rows[0] if rows else None
+
+
+def _busy_times(day):
+    day_start = datetime(day.year, day.month, day.day, tzinfo=TIMEZONE)
+    day_end = day_start + timedelta(days=1)
+    rows = (db().table("appointments").select("start_time,end_time")
+            .eq("status", "booked")
+            .lt("start_time", day_end.isoformat())
+            .gt("end_time", day_start.isoformat())
+            .execute().data)
+    return [(datetime.fromisoformat(r["start_time"]), datetime.fromisoformat(r["end_time"])) for r in rows]
+
+
+def _parse_day(date_str):
+    try:
+        return date_type.fromisoformat(date_str)
+    except ValueError:
+        return None
+
+
+# ---------- Tools the AI can call ----------
+
+def list_services():
+    """All services with duration and price."""
+    rows = db().table("services").select("name,duration_minutes,price").order("price").execute().data
+    return {"services": rows}
+
+
+def check_available_slots(date, service_name):
+    """Free start times on a date (YYYY-MM-DD) for a service."""
+    day = _parse_day(date)
+    if not day:
+        return {"error": "Date must be in YYYY-MM-DD format."}
+    service = _find_service(service_name)
+    if not service:
+        return {"error": f"Unknown service '{service_name}'. Use list_services to see options."}
+    if day.weekday() not in OPEN_DAYS:
+        return {"date": date, "available": [], "note": "We are closed on Sundays."}
+    slots = compute_free_slots(day, service["duration_minutes"], _busy_times(day), datetime.now(TIMEZONE))
+    return {"date": date, "service": service["name"], "available": slots}
+
+
+def book_appointment(customer_name, phone, service_name, date, time):
+    """Book a service at date (YYYY-MM-DD) and time (HH:MM)."""
+    service = _find_service(service_name)
+    if not service:
+        return {"error": f"Unknown service '{service_name}'."}
+    available = check_available_slots(date, service["name"])
+    if "error" in available:
+        return available
+    if time not in available["available"]:
+        return {"error": f"{time} on {date} is not available.", "available": available["available"]}
+    day = _parse_day(date)
+    hour, minute = map(int, time.split(":"))
+    start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TIMEZONE)
+    end = start + timedelta(minutes=service["duration_minutes"])
+    row = db().table("appointments").insert({
+        "customer_name": customer_name.strip(),
+        "phone": phone.strip(),
+        "service_id": service["id"],
+        "start_time": start.isoformat(),
+        "end_time": end.isoformat(),
+    }).execute().data[0]
+    return {"booked": True, "appointment_id": row["id"], "service": service["name"],
+            "date": date, "time": time, "price": service["price"]}
+
+
+def find_bookings(phone):
+    """Upcoming booked appointments for a phone number."""
+    rows = (db().table("appointments").select("id,start_time,status,services(name)")
+            .eq("phone", phone.strip()).eq("status", "booked")
+            .gte("start_time", datetime.now(TIMEZONE).isoformat())
+            .order("start_time").execute().data)
+    bookings = []
+    for r in rows:
+        start = datetime.fromisoformat(r["start_time"]).astimezone(TIMEZONE)
+        bookings.append({"appointment_id": r["id"], "service": r["services"]["name"],
+                         "date": start.strftime("%Y-%m-%d"), "time": start.strftime("%H:%M")})
+    return {"bookings": bookings}
+
+
+def cancel_appointment(appointment_id, phone):
+    """Cancel a booking. The phone must match the booking, so nobody can cancel someone else's."""
+    rows = (db().table("appointments").update({"status": "cancelled"})
+            .eq("id", appointment_id).eq("phone", phone.strip()).eq("status", "booked")
+            .execute().data)
+    if not rows:
+        return {"error": "No active booking found with that ID and phone number."}
+    return {"cancelled": True, "appointment_id": appointment_id}
