@@ -1,21 +1,28 @@
-# AI Booking Agent (Python, Tool Calling)
+# AI Booking Agent for GoHighLevel (Python, Tool Calling)
 
-An AI assistant that books appointments by itself. It chats with customers, checks real availability, and books, finds, reschedules and cancels appointments, using **OpenAI tool calling** to decide which action to take. Built for a demo cleaning company, "SparkleClean Services" in Austin, Texas.
+An AI receptionist that **books, reschedules and cancels appointments directly in a GoHighLevel calendar**, in real time. It chats with customers, checks live availability in GHL, creates the contact and books the appointment, so the usual GHL workflows (confirmations, reminders, pipelines) run automatically. Built with Python and **OpenAI tool calling**, for a demo cleaning company, "SparkleClean Services" in Austin, Texas.
 
 **Live demo:** https://ai-booking-agent-production-fae69dcc.up.railway.app
 
-**Demo video:** [Loom](https://www.loom.com/share/1aa1e4b51c044b398d0cf9e493f81e76) · [YouTube](https://youtu.be/iUBtTU5F6sQ)
+## Supported calendars
 
-## What's new in v2: GoHighLevel calendar
+One setting, `CALENDAR_PROVIDER`, switches where appointments are booked. The agent and its tools stay the same.
 
-The agent can now book straight into a **GoHighLevel (HighLevel) calendar**. Switch with one setting:
+| Calendar | Setting | Status |
+|---|---|---|
+| **GoHighLevel** | `ghl` | ✅ Live (v2) |
+| **Google Calendar** | `google` | 🔜 Next (v3) |
+| Built-in Postgres (Supabase) | `supabase` | ✅ v1, good for quick demos |
 
-| `CALENDAR_PROVIDER` | Where appointments live |
-|---|---|
-| `supabase` | The built-in Postgres table (v1) |
-| `ghl` | A GoHighLevel calendar (v2) |
+## Videos
 
-With `ghl`, the agent:
+| Version | What it shows | Watch |
+|---|---|---|
+| v1 | The agent, tool calling and the built-in calendar | [Loom](https://www.loom.com/share/1aa1e4b51c044b398d0cf9e493f81e76) · [YouTube](https://youtu.be/iUBtTU5F6sQ) |
+
+## How the GoHighLevel integration works
+
+With `CALENDAR_PROVIDER=ghl`, the agent:
 - Reads **appointments and blocked time** from the GHL calendar, so it never offers a time that's already taken, including bookings made by hand in GHL
 - **Creates or updates the contact** in GHL with the customer's name and phone
 - **Books the appointment** on the calendar, so GHL workflows (confirmation SMS, reminders, pipeline moves) fire as usual
@@ -34,7 +41,7 @@ It uses a GHL **Private Integration** token with these scopes: `calendars.readon
 - Customers can only see, move or cancel bookings with the matching phone number
 - Web chat page with live "tools used" tags and a booking confirmation card
 - Secured webhook so SMS, WhatsApp, GoHighLevel, Make or a voice platform can use the same agent
-- Pluggable calendar: built-in Postgres or a GoHighLevel calendar
+- Pluggable calendar: GoHighLevel, built-in Postgres, with Google Calendar next
 - Automated tests, Docker, GitHub Actions CI and cloud deployment on Railway
 
 ## How it works
