@@ -1,20 +1,40 @@
 # AI Booking Agent (Python, Tool Calling)
 
-An AI assistant that books appointments by itself. It chats with customers, checks real availability, books, finds and cancels appointments, using **OpenAI tool calling** to decide which action to take. Built for a demo cleaning company, "SparkleClean Services" in Austin, Texas.
+An AI assistant that books appointments by itself. It chats with customers, checks real availability, and books, finds, reschedules and cancels appointments, using **OpenAI tool calling** to decide which action to take. Built for a demo cleaning company, "SparkleClean Services" in Austin, Texas.
 
 **Live demo:** https://ai-booking-agent-production-fae69dcc.up.railway.app
 
 **Demo video:** [Loom](https://www.loom.com/share/1aa1e4b51c044b398d0cf9e493f81e76) · [YouTube](https://youtu.be/iUBtTU5F6sQ)
 
+## What's new in v2: GoHighLevel calendar
+
+The agent can now book straight into a **GoHighLevel (HighLevel) calendar**. Switch with one setting:
+
+| `CALENDAR_PROVIDER` | Where appointments live |
+|---|---|
+| `supabase` | The built-in Postgres table (v1) |
+| `ghl` | A GoHighLevel calendar (v2) |
+
+With `ghl`, the agent:
+- Reads **appointments and blocked time** from the GHL calendar, so it never offers a time that's already taken, including bookings made by hand in GHL
+- **Creates or updates the contact** in GHL with the customer's name and phone
+- **Books the appointment** on the calendar, so GHL workflows (confirmation SMS, reminders, pipeline moves) fire as usual
+- Finds and **cancels** a customer's appointments, only with the matching phone number
+- **Reschedules** by moving the same appointment to the new time, after checking the new time is free, so GHL reschedule workflows fire too
+
+It uses a GHL **Private Integration** token with these scopes: `calendars.readonly`, `calendars/events.readonly`, `calendars/events.write`, `contacts.readonly`, `contacts.write`.
+
 ## Features
 
 - Natural conversation: "Anything free tomorrow for a deep clean?" → it checks the calendar and offers times
-- **Tool calling:** the AI chooses between 5 tools and our Python code runs them
+- **Tool calling:** the AI chooses between 6 tools and our Python code runs them
 - Confirms every detail with the customer before booking
 - No double bookings: the slot is re-checked right before saving
-- Customers can only see or cancel bookings with the matching phone number
+- Reschedules by moving the existing booking, only after the new time is confirmed free
+- Customers can only see, move or cancel bookings with the matching phone number
 - Web chat page with live "tools used" tags and a booking confirmation card
 - Secured webhook so SMS, WhatsApp, GoHighLevel, Make or a voice platform can use the same agent
+- Pluggable calendar: built-in Postgres or a GoHighLevel calendar
 - Automated tests, Docker, GitHub Actions CI and cloud deployment on Railway
 
 ## How it works
@@ -27,13 +47,14 @@ flowchart LR
     O -->|"call check_available_slots(...)"| A
     A --> T[Booking tools<br/>tools.py]
     T --> D[(Supabase Postgres<br/>services + appointments)]
+    T -. CALENDAR_PROVIDER=ghl .-> G[GoHighLevel<br/>calendar + contacts]
     T -->|result| A
     A -->|tool result| O
     O -->|final reply| A
     A --> S --> U
 ```
 
-1. The customer's message and the conversation so far go to OpenAI, along with descriptions of the 5 tools.
+1. The customer's message and the conversation so far go to OpenAI, along with descriptions of the 6 tools.
 2. If the AI needs data or wants to act, it replies with a **tool call** (for example `check_available_slots(date="2026-12-18", service_name="Deep Clean")`) instead of text.
 3. The agent runs that Python function against Supabase and sends the result back to the AI.
 4. This repeats (up to 5 rounds) until the AI writes a normal reply for the customer.
@@ -47,6 +68,7 @@ flowchart LR
 | `book_appointment` | Books after the customer confirms, re-checking the slot first |
 | `find_bookings` | Upcoming bookings for a phone number |
 | `cancel_appointment` | Cancels a booking only if the phone number matches |
+| `reschedule_appointment` | Moves a booking to a new time, only if the phone matches and the new time is free |
 
 ## Tech stack
 
@@ -56,6 +78,7 @@ flowchart LR
 | AI | OpenAI API (gpt-4o-mini) with function/tool calling |
 | API server | FastAPI, Uvicorn |
 | Database | PostgreSQL on Supabase |
+| Calendar (v2) | GoHighLevel API (Private Integration) |
 | Testing | pytest |
 | DevOps | Docker, GitHub Actions, Railway |
 
@@ -63,6 +86,7 @@ flowchart LR
 
 ```
 ├── tools.py              Booking tools and business rules
+├── ghl.py                GoHighLevel calendar and contacts (v2)
 ├── agent.py              Tool-calling loop, system prompt, conversation memory
 ├── server.py             FastAPI: chat page, /api/chat, /webhook, /health
 ├── chat.py               Chat with the agent in the terminal (shows tool calls)
@@ -91,7 +115,14 @@ flowchart LR
    SUPABASE_URL=https://your-project-id.supabase.co
    SUPABASE_SERVICE_KEY=your-supabase-secret-key
    WEBHOOK_SECRET=a-long-random-string
+
+   # Optional, for the GoHighLevel calendar (v2)
+   CALENDAR_PROVIDER=ghl
+   GHL_TOKEN=your-private-integration-token
+   GHL_LOCATION_ID=your-location-id
+   GHL_CALENDAR_ID=your-calendar-id
    ```
+   For GHL, set the sub-account's timezone to the business's timezone (America/Chicago in this demo).
 3. In the Supabase SQL Editor, create the tables:
    ```sql
    create table services (
@@ -169,7 +200,7 @@ The agent doesn't care where a message comes from. To use it over SMS, a Twilio 
 
 ## What's next
 
-- **v2:** book directly into GoHighLevel calendars
+- ~~**v2:** book directly into GoHighLevel calendars~~ ✅ done
 - **v3:** sync with Google Calendar
 - Answer company FAQs by connecting my [RAG chatbot](https://github.com/GD-A-150880/ai-knowledge-base-chatbot) as a sixth tool
 

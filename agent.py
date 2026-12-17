@@ -28,6 +28,7 @@ TOOL_FUNCTIONS = {
     "book_appointment": tools.book_appointment,
     "find_bookings": tools.find_bookings,
     "cancel_appointment": tools.cancel_appointment,
+    "reschedule_appointment": tools.reschedule_appointment,
 }
 
 
@@ -55,8 +56,16 @@ TOOL_SCHEMAS = [
     _tool("find_bookings", "Find a customer's upcoming bookings by phone number.",
           {"phone": {"type": "string"}}, ["phone"]),
     _tool("cancel_appointment", "Cancel a booking. Needs the appointment ID and the phone number it was booked with.",
-          {"appointment_id": {"type": "integer"}, "phone": {"type": "string"}},
+          {"appointment_id": {"type": "string"}, "phone": {"type": "string"}},
           ["appointment_id", "phone"]),
+    _tool("reschedule_appointment",
+          "Move an existing booking to a new date and time. Needs the appointment ID, the phone number it was booked with, "
+          "and the new date and time. Only call after the customer has confirmed the new time.",
+          {"appointment_id": {"type": "string"},
+           "phone": {"type": "string"},
+           "date": {"type": "string", "description": "YYYY-MM-DD"},
+           "time": {"type": "string", "description": "24-hour HH:MM"}},
+          ["appointment_id", "phone", "date", "time"]),
 ]
 
 
@@ -71,6 +80,7 @@ Rules:
 - To book, collect the customer's full name, phone number, service, date and time. Then repeat the details and ask them to confirm. Only call book_appointment after they say yes.
 - Turn relative dates like "tomorrow" or "next Friday" into YYYY-MM-DD using today's date.
 - To cancel, ask for their phone number, look up their bookings, confirm which one, then cancel it.
+- To reschedule, ask for their phone number, look up their bookings, confirm which one, check the new day's availability, confirm the new time with them, then call reschedule_appointment. Never cancel and rebook to reschedule.
 - Show times in 12-hour format (for example 2:00 PM). Keep replies short and friendly.
 - Reply in plain text with no markdown (no asterisks or bold), because replies may be sent by SMS or WhatsApp.
 - You can answer questions about our services, prices, opening hours, availability and bookings. Use list_services for services and prices.

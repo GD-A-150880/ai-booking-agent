@@ -25,7 +25,7 @@ def handle(body: Message):
     reply, events = chat(history, body.message.strip())
     del history[:-MAX_HISTORY]
     booking = next((e["result"] for e in events
-                    if e["tool"] == "book_appointment" and e["result"].get("booked")), None)
+                    if e["result"].get("booked") or e["result"].get("rescheduled")), None)
     return {"reply": reply, "booking": booking, "tools_used": [e["tool"] for e in events]}
 
 

@@ -79,7 +79,7 @@
     const card = document.createElement('div');
     card.className = 'card';
     const h = document.createElement('h3');
-    h.textContent = '✅ Booking confirmed';
+    h.textContent = b.rescheduled ? '🔁 Booking rescheduled' : '✅ Booking confirmed';
     card.appendChild(h);
     const time12 = new Date('2000-01-01T' + b.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     [['Service', b.service], ['Date', b.date], ['Time', time12], ['Price', '$' + b.price], ['Booking ID', '#' + b.appointment_id]]
