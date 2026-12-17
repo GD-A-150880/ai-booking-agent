@@ -1,7 +1,7 @@
 """The AI booking agent: OpenAI decides which booking tool to call, our code runs it."""
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -73,14 +73,19 @@ def system_prompt():
     b = tools.BUSINESS
     now = datetime.now(tools.TIMEZONE)
     hours = f"{', '.join(b['open_days'])}, {b['open_hour']}:00 to {b['close_hour']}:00"
+    # Spell out the next 3 weeks so the AI never gets a weekday wrong
+    upcoming = "\n".join(f"- {d:%A} = {d:%Y-%m-%d}" for d in (now + timedelta(days=i) for i in range(21)))
     return f"""You are the booking assistant for {b['name']}, {b['description']} in {b['city']}.
 Today is {now:%A, %B %d, %Y} and the time is {now:%H:%M} (local time).
 We are open {hours} (24-hour clock). We are closed on other days.
 
+Calendar for the next 3 weeks (use this to turn day names into dates, never calculate them yourself):
+{upcoming}
+
 Rules:
 - Always use the tools for services, prices, availability, bookings and cancellations. Never guess or invent times or prices.
 - To book, collect the customer's full name, phone number, service, date and time. Then repeat the details and ask them to confirm. Only call book_appointment after they say yes.
-- Turn relative dates like "tomorrow" or "next Friday" into YYYY-MM-DD using today's date.
+- Turn relative dates like "tomorrow" or "next Tuesday" into YYYY-MM-DD using the calendar above. If it's unclear which week they mean, ask.
 - To cancel, ask for their phone number, look up their bookings, confirm which one, then cancel it.
 - To reschedule, ask for their phone number, look up their bookings, confirm which one, check the new day's availability, confirm the new time with them, then call reschedule_appointment. Never cancel and rebook to reschedule.
 - Show times in 12-hour format (for example 2:00 PM). Keep replies short and friendly.

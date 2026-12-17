@@ -109,10 +109,10 @@ def check_available_slots(date, service_name, exclude_id=None):
     if not service:
         return {"error": f"Unknown service '{service_name}'. Use list_services to see options."}
     if day.weekday() not in OPEN_DAYS:
-        return {"date": date, "available": [], "note": "We are closed on that day."}
+        return {"date": date, "weekday": day.strftime("%A"), "available": [], "note": "We are closed on that day."}
     slots = compute_free_slots(day, service["duration_minutes"], _busy_times(day, exclude_id),
                                datetime.now(TIMEZONE))
-    return {"date": date, "service": service["name"], "available": slots}
+    return {"date": date, "weekday": day.strftime("%A"), "service": service["name"], "available": slots}
 
 
 def book_appointment(customer_name, phone, service_name, date, time):
