@@ -1,6 +1,6 @@
-# AI Booking Agent for GoHighLevel (Python, Tool Calling)
+# AI Booking Agent for GoHighLevel and Google Calendar (Python, Tool Calling)
 
-An AI receptionist that **books, reschedules and cancels appointments directly in a GoHighLevel calendar**, in real time. It chats with customers, checks live availability in GHL, creates the contact and books the appointment, so the usual GHL workflows (confirmations, reminders, pipelines) run automatically. Built with Python and **OpenAI tool calling**, for a demo cleaning company, "SparkleClean Services" in Austin, Texas.
+An AI receptionist that **books, reschedules and cancels appointments directly in a GoHighLevel or Google Calendar**, in real time. It chats with customers, checks live availability in GHL, creates the contact and books the appointment, so the usual GHL workflows (confirmations, reminders, pipelines) run automatically. Built with Python and **OpenAI tool calling**, for a demo cleaning company, "SparkleClean Services" in Austin, Texas.
 
 **Live demo:** https://ai-booking-agent-production-fae69dcc.up.railway.app
 
@@ -19,10 +19,10 @@ One setting, `CALENDAR_PROVIDER`, switches where appointments are booked. The ag
 | Calendar | Setting | Status |
 |---|---|---|
 | **GoHighLevel** | `ghl` | ✅ Live (v2) |
-| **Google Calendar** | `google` | 🔜 Next (v3) |
+| **Google Calendar** | `google` | ✅ Live (v3) |
 | Built-in Postgres (Supabase) | `supabase` | ✅ v1, good for quick demos |
 
-Each calendar works on its own: a GoHighLevel setup needs only OpenAI and GHL keys, with no database.
+Each calendar works on its own: a GoHighLevel or Google Calendar setup needs only OpenAI and that calendar's keys, with no database.
 
 ## Videos
 
@@ -30,6 +30,25 @@ Each calendar works on its own: a GoHighLevel setup needs only OpenAI and GHL ke
 |---|---|---|
 | v1 | The agent, tool calling and the built-in calendar | [Loom](https://www.loom.com/share/1aa1e4b51c044b398d0cf9e493f81e76) · [YouTube](https://youtu.be/iUBtTU5F6sQ) |
 | v2 | GoHighLevel: booking, contact creation and rescheduling in real time, plus setup with `business.json` | [Loom](https://www.loom.com/share/03afca4e6a5647df9ea3df4d7c7f0fe5) · [YouTube](https://youtu.be/bbg_HPSWsSQ) |
+
+## How the Google Calendar integration works
+
+With `CALENDAR_PROVIDER=google`, the agent uses a Google **service account** (no login screens, no expiring tokens):
+- Reads **every event** on the calendar, including ones added by hand, so it never offers a taken time
+- **Creates the event** with the customer's name and phone in the description
+- Finds a customer's bookings by phone (stored privately on the event), **reschedules** by moving the same event, and **cancels** only with the matching phone number
+
+**Setup (about 10 minutes, once):**
+1. In [Google Cloud Console](https://console.cloud.google.com), create a project and enable the **Google Calendar API**.
+2. Go to IAM & Admin → Service Accounts, create one, then Keys → Add key → JSON. Save the file as `google-key.json` in the project folder (it's in `.gitignore`).
+3. In Google Calendar, open your calendar's settings → **Share with specific people** → add the service account's email with **"Make changes to events"**.
+4. Copy the **Calendar ID** from "Integrate calendar" and add to `.env`:
+   ```
+   CALENDAR_PROVIDER=google
+   GOOGLE_CALENDAR_ID=your-calendar-id@group.calendar.google.com
+   GOOGLE_KEY_FILE=google-key.json
+   ```
+   On Railway or another host, put the key file's whole contents in a `GOOGLE_KEY_JSON` variable instead of `GOOGLE_KEY_FILE`.
 
 ## How the GoHighLevel integration works
 
@@ -52,7 +71,7 @@ It uses a GHL **Private Integration** token with these scopes: `calendars.readon
 - Customers can only see, move or cancel bookings with the matching phone number
 - Web chat page with live "tools used" tags and a booking confirmation card
 - Secured webhook so SMS, WhatsApp, GoHighLevel, Make or a voice platform can use the same agent
-- Pluggable calendar: GoHighLevel, built-in Postgres, with Google Calendar next
+- Pluggable calendar: GoHighLevel, Google Calendar or built-in Postgres
 - Automated tests, Docker, GitHub Actions CI and cloud deployment on Railway
 
 ## How it works
@@ -66,6 +85,7 @@ flowchart LR
     A --> T[Booking tools<br/>tools.py]
     T --> D[(Supabase Postgres<br/>services + appointments)]
     T -. CALENDAR_PROVIDER=ghl .-> G[GoHighLevel<br/>calendar + contacts]
+    T -. CALENDAR_PROVIDER=google .-> GC[Google Calendar]
     T -->|result| A
     A -->|tool result| O
     O -->|final reply| A
@@ -96,7 +116,7 @@ flowchart LR
 | AI | OpenAI API (gpt-4o-mini) with function/tool calling |
 | API server | FastAPI, Uvicorn |
 | Database | PostgreSQL on Supabase |
-| Calendar (v2) | GoHighLevel API (Private Integration) |
+| Calendars | GoHighLevel API (Private Integration), Google Calendar API (service account) |
 | Testing | pytest |
 | DevOps | Docker, GitHub Actions, Railway |
 
@@ -106,6 +126,7 @@ flowchart LR
 ├── tools.py              Booking tools and business rules
 ├── business.json         Business name, hours, timezone, phone and services
 ├── ghl.py                GoHighLevel calendar and contacts (v2)
+├── google_cal.py         Google Calendar (v3)
 ├── agent.py              Tool-calling loop, system prompt, conversation memory
 ├── server.py             FastAPI: chat page, /api/chat, /webhook, /health
 ├── chat.py               Chat with the agent in the terminal (shows tool calls)
@@ -141,6 +162,8 @@ flowchart LR
    GHL_CALENDAR_ID=your-calendar-id
    ```
    Set the GHL sub-account's timezone to the business's timezone (America/Chicago in this demo).
+
+   **Google Calendar:** see [How the Google Calendar integration works](#how-the-google-calendar-integration-works) for the `.env` lines and setup.
 
    **Built-in Postgres (Supabase)**
    ```
@@ -228,7 +251,8 @@ The agent doesn't care where a message comes from. To use it over SMS, a Twilio 
 ## What's next
 
 - ~~**v2:** book directly into GoHighLevel calendars~~ ✅ done
-- **v3:** sync with Google Calendar
+- ~~**v3:** Google Calendar~~ ✅ done
+- **v3.1:** a "Connect Google Calendar" admin page (OAuth sign-in instead of a service account)
 - Answer company FAQs by connecting my [RAG chatbot](https://github.com/GD-A-150880/ai-knowledge-base-chatbot) as a sixth tool
 
 ## Author

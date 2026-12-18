@@ -9,12 +9,15 @@ from dotenv import load_dotenv
 from supabase import create_client
 
 import ghl
+import google_cal
 
 load_dotenv()
 
-# Where appointments live: "ghl" (GoHighLevel calendar) or "supabase" (built-in Postgres).
+# Where appointments live: "ghl" (GoHighLevel), "google" (Google Calendar) or "supabase" (built-in Postgres).
 # Only the chosen calendar's keys are needed in .env.
 CALENDAR_PROVIDER = os.getenv("CALENDAR_PROVIDER", "supabase").lower()
+# External calendars share the same functions: busy_times, book, find_bookings, cancel, move
+CALENDAR = {"ghl": ghl, "google": google_cal}.get(CALENDAR_PROVIDER)
 
 # Business details, hours and services all come from business.json
 BUSINESS = json.loads(Path(__file__).with_name("business.json").read_text(encoding="utf-8"))
@@ -73,8 +76,8 @@ def _find_service(service_name):
 def _busy_times(day, exclude_id=None):
     day_start = datetime(day.year, day.month, day.day, tzinfo=TIMEZONE)
     day_end = day_start + timedelta(days=1)
-    if CALENDAR_PROVIDER == "ghl":
-        return ghl.busy_times(day_start, day_end, exclude_id)
+    if CALENDAR:
+        return CALENDAR.busy_times(day_start, day_end, exclude_id)
     rows = (db().table("appointments").select("id,start_time,end_time")
             .eq("status", "booked")
             .lt("start_time", day_end.isoformat())
@@ -129,8 +132,8 @@ def book_appointment(customer_name, phone, service_name, date, time):
     hour, minute = map(int, time.split(":"))
     start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TIMEZONE)
     end = start + timedelta(minutes=service["duration_minutes"])
-    if CALENDAR_PROVIDER == "ghl":
-        appointment_id = ghl.book(customer_name, phone.strip(), service["name"], start, end)
+    if CALENDAR:
+        appointment_id = CALENDAR.book(customer_name, phone.strip(), service["name"], start, end)
         return {"booked": True, "appointment_id": appointment_id, "service": service["name"],
                 "date": date, "time": time, "price": service["price"]}
     row = db().table("appointments").insert({
@@ -146,8 +149,8 @@ def book_appointment(customer_name, phone, service_name, date, time):
 
 def find_bookings(phone):
     """Upcoming booked appointments for a phone number."""
-    if CALENDAR_PROVIDER == "ghl":
-        return {"bookings": ghl.find_bookings(phone.strip(), TIMEZONE)}
+    if CALENDAR:
+        return {"bookings": CALENDAR.find_bookings(phone.strip(), TIMEZONE)}
     rows = (db().table("appointments").select("id,start_time,status,services(name)")
             .eq("phone", phone.strip()).eq("status", "booked")
             .gte("start_time", datetime.now(TIMEZONE).isoformat())
@@ -162,8 +165,8 @@ def find_bookings(phone):
 
 def cancel_appointment(appointment_id, phone):
     """Cancel a booking. The phone must match the booking, so nobody can cancel someone else's."""
-    if CALENDAR_PROVIDER == "ghl":
-        if not ghl.cancel(str(appointment_id), phone.strip(), TIMEZONE):
+    if CALENDAR:
+        if not CALENDAR.cancel(str(appointment_id), phone.strip(), TIMEZONE):
             return {"error": "No active booking found with that ID and phone number."}
         return {"cancelled": True, "appointment_id": appointment_id}
     rows = (db().table("appointments").update({"status": "cancelled"})
@@ -193,8 +196,8 @@ def reschedule_appointment(appointment_id, phone, date, time):
     hour, minute = map(int, time.split(":"))
     start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TIMEZONE)
     end = start + timedelta(minutes=service["duration_minutes"])
-    if CALENDAR_PROVIDER == "ghl":
-        ghl.move(appointment_id, start, end)
+    if CALENDAR:
+        CALENDAR.move(appointment_id, start, end)
     else:
         db().table("appointments").update({"start_time": start.isoformat(), "end_time": end.isoformat()}) \
             .eq("id", appointment_id).eq("phone", phone.strip()).eq("status", "booked").execute()
