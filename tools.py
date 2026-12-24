@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import threading
 from datetime import datetime, timedelta, date as date_type
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -48,6 +49,11 @@ def normalize_phone(phone: str) -> str:
         return "+" + digits
     return f"+{code}{digits.lstrip('0')}"
 
+
+# One booking or reschedule at a time, so two customers can't grab the same slot in the same second.
+# ponytail: in-process lock works because the app runs as one server; use a database lock if it ever runs on several
+BOOKING_LOCK = threading.Lock()
+TAKEN = "{time} on {date} was just booked by someone else."
 
 _db = None
 
@@ -141,11 +147,17 @@ def book_appointment(customer_name, phone, service_name, date, time):
     service = _find_service(service_name)
     if not service:
         return {"error": f"Unknown service '{service_name}'."}
+    with BOOKING_LOCK:
+        return _book_locked(customer_name, phone, service, date, time)
+
+
+def _book_locked(customer_name, phone, service, date, time):
+    # Check again right before booking: the slot may have been taken since the customer saw it
     available = check_available_slots(date, service["name"])
     if "error" in available:
         return available
     if time not in available["available"]:
-        return {"error": f"{time} on {date} is not available.", "available": available["available"]}
+        return {"error": TAKEN.format(time=time, date=date), "available": available["available"]}
     day = _parse_day(date)
     hour, minute = map(int, time.split(":"))
     start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TIMEZONE)
@@ -205,20 +217,21 @@ def reschedule_appointment(appointment_id, phone, date, time):
     service = _find_service(current["service"])
     if not service:
         return {"error": f"Could not find the service '{current['service']}' for this booking."}
-    available = check_available_slots(date, service["name"], exclude_id=appointment_id)
-    if "error" in available:
-        return available
-    if time not in available["available"]:
-        return {"error": f"{time} on {date} is not available.", "available": available["available"]}
-    day = _parse_day(date)
-    hour, minute = map(int, time.split(":"))
-    start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TIMEZONE)
-    end = start + timedelta(minutes=service["duration_minutes"])
-    if CALENDAR:
-        CALENDAR.move(appointment_id, start, end)
-    else:
-        db().table("appointments").update({"start_time": start.isoformat(), "end_time": end.isoformat()}) \
-            .eq("id", appointment_id).eq("phone", normalize_phone(phone)).eq("status", "booked").execute()
+    with BOOKING_LOCK:
+        available = check_available_slots(date, service["name"], exclude_id=appointment_id)
+        if "error" in available:
+            return available
+        if time not in available["available"]:
+            return {"error": TAKEN.format(time=time, date=date), "available": available["available"]}
+        day = _parse_day(date)
+        hour, minute = map(int, time.split(":"))
+        start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TIMEZONE)
+        end = start + timedelta(minutes=service["duration_minutes"])
+        if CALENDAR:
+            CALENDAR.move(appointment_id, start, end)
+        else:
+            db().table("appointments").update({"start_time": start.isoformat(), "end_time": end.isoformat()}) \
+                .eq("id", appointment_id).eq("phone", normalize_phone(phone)).eq("status", "booked").execute()
     return {"rescheduled": True, "appointment_id": appointment_id, "service": service["name"],
             "old_date": current["date"], "old_time": current["time"],
             "date": date, "time": time, "price": service["price"]}
