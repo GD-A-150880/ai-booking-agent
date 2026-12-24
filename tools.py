@@ -1,6 +1,7 @@
 """Booking tools. The AI agent calls these functions. Business details come from business.json."""
 import json
 import os
+import re
 from datetime import datetime, timedelta, date as date_type
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -30,6 +31,23 @@ SLOT_STEP_MINUTES = 60                   # offer start times every hour
 
 # GHL sends some times without a timezone; they are in the sub-account's timezone
 ghl.LOCATION_TZ = ZoneInfo(os.getenv("GHL_TIMEZONE", BUSINESS["timezone"]))
+
+
+
+def normalize_phone(phone: str) -> str:
+    """Put every phone number in one format (+15125550147) before any lookup or booking,
+    so "(512) 555-0147", "512-555-0147" and "+1 512 555 0147" all match the same customer.
+    Numbers typed without a country code get the business's code (business.json "country_code", default 1)."""
+    digits = re.sub(r"\D", "", phone)
+    if phone.strip().startswith("+"):
+        return "+" + digits
+    if digits.startswith("00"):
+        return "+" + digits[2:]
+    code = str(BUSINESS.get("country_code", "1"))
+    if code == "1" and len(digits) == 11 and digits.startswith("1"):
+        return "+" + digits
+    return f"+{code}{digits.lstrip('0')}"
+
 
 _db = None
 
@@ -133,12 +151,12 @@ def book_appointment(customer_name, phone, service_name, date, time):
     start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=TIMEZONE)
     end = start + timedelta(minutes=service["duration_minutes"])
     if CALENDAR:
-        appointment_id = CALENDAR.book(customer_name, phone.strip(), service["name"], start, end)
+        appointment_id = CALENDAR.book(customer_name, normalize_phone(phone), service["name"], start, end)
         return {"booked": True, "appointment_id": appointment_id, "service": service["name"],
                 "date": date, "time": time, "price": service["price"]}
     row = db().table("appointments").insert({
         "customer_name": customer_name.strip(),
-        "phone": phone.strip(),
+        "phone": normalize_phone(phone),
         "service_id": service["id"],
         "start_time": start.isoformat(),
         "end_time": end.isoformat(),
@@ -150,9 +168,9 @@ def book_appointment(customer_name, phone, service_name, date, time):
 def find_bookings(phone):
     """Upcoming booked appointments for a phone number."""
     if CALENDAR:
-        return {"bookings": CALENDAR.find_bookings(phone.strip(), TIMEZONE)}
+        return {"bookings": CALENDAR.find_bookings(normalize_phone(phone), TIMEZONE)}
     rows = (db().table("appointments").select("id,start_time,status,services(name)")
-            .eq("phone", phone.strip()).eq("status", "booked")
+            .eq("phone", normalize_phone(phone)).eq("status", "booked")
             .gte("start_time", datetime.now(TIMEZONE).isoformat())
             .order("start_time").execute().data)
     bookings = []
@@ -166,11 +184,11 @@ def find_bookings(phone):
 def cancel_appointment(appointment_id, phone):
     """Cancel a booking. The phone must match the booking, so nobody can cancel someone else's."""
     if CALENDAR:
-        if not CALENDAR.cancel(str(appointment_id), phone.strip(), TIMEZONE):
+        if not CALENDAR.cancel(str(appointment_id), normalize_phone(phone), TIMEZONE):
             return {"error": "No active booking found with that ID and phone number."}
         return {"cancelled": True, "appointment_id": appointment_id}
     rows = (db().table("appointments").update({"status": "cancelled"})
-            .eq("id", appointment_id).eq("phone", phone.strip()).eq("status", "booked")
+            .eq("id", appointment_id).eq("phone", normalize_phone(phone)).eq("status", "booked")
             .execute().data)
     if not rows:
         return {"error": "No active booking found with that ID and phone number."}
@@ -200,7 +218,7 @@ def reschedule_appointment(appointment_id, phone, date, time):
         CALENDAR.move(appointment_id, start, end)
     else:
         db().table("appointments").update({"start_time": start.isoformat(), "end_time": end.isoformat()}) \
-            .eq("id", appointment_id).eq("phone", phone.strip()).eq("status", "booked").execute()
+            .eq("id", appointment_id).eq("phone", normalize_phone(phone)).eq("status", "booked").execute()
     return {"rescheduled": True, "appointment_id": appointment_id, "service": service["name"],
             "old_date": current["date"], "old_time": current["time"],
             "date": date, "time": time, "price": service["price"]}

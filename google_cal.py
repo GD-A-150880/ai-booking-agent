@@ -65,14 +65,26 @@ def book(customer_name, phone, service_name, start, end):
     return event["id"]
 
 
+def _phone_variants(phone):
+    """The same number as it may have been saved: +15125550147, 15125550147 or 5125550147.
+    Older bookings were saved without the country code, so we look for every form."""
+    p = _phone(phone)
+    digits = p.lstrip("+")
+    return list(dict.fromkeys([p, digits, digits[-10:]]))
+    # ponytail: last-10-digits fallback assumes US-style numbers; fine for this demo business
+
+
 def find_bookings(phone, tz):
     """Upcoming bookings made for this phone number."""
-    items = _api().events().list(
-        calendarId=_calendar(), privateExtendedProperty=f"phone={_phone(phone)}",
-        timeMin=datetime.now(timezone.utc).isoformat(), singleEvents=True, orderBy="startTime",
-    ).execute().get("items", [])
+    items = {}
+    for variant in _phone_variants(phone):
+        for e in _api().events().list(
+            calendarId=_calendar(), privateExtendedProperty=f"phone={variant}",
+            timeMin=datetime.now(timezone.utc).isoformat(), singleEvents=True, orderBy="startTime",
+        ).execute().get("items", []):
+            items[e["id"]] = e
     bookings = []
-    for e in items:
+    for e in sorted(items.values(), key=lambda e: e["start"].get("dateTime", e["start"].get("date", ""))):
         if e.get("status") == "cancelled":
             continue
         start = _when(e["start"], tz).astimezone(tz)
